@@ -59,13 +59,13 @@ object SmartCharge {
 
     fun plan(ctx: Context, level: Int, now: Long): Plan? {
         val s = Settings(ctx)
-        if (!(s.smartOvernight && s.limitOn && s.haConfigured) || level >= s.limit) return null
+        if (!(s.smartOvernight && s.limitOn && s.haConfigured) || level >= s.stopAt(now)) return null
         if (!inWindow(s, now)) return null
         val alarm = nextAlarm(ctx) ?: return null
         if (alarm <= now || alarm - now > MAX_AHEAD) return null
         val rate = chargeRate(ctx, now)
         // Allow 15% extra plus 10 minutes, as charging slows near the top and phones vary.
-        val need = ((s.limit - level) / rate * 1.15 * MINUTE).toLong() + 10 * MINUTE
+        val need = ((s.stopAt(now) - level) / rate * 1.15 * MINUTE).toLong() + 10 * MINUTE
         val readyBy = alarm - BUFFER
         val start = readyBy - need
         if (start - now < MIN_DELAY) return null
@@ -86,7 +86,7 @@ object SmartCharge {
         schedule(ctx, plan.start)
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         Alerts.smart(ctx, "Charging will start at ${fmt.format(Date(plan.start))}",
-            "So it reaches ${s.limit}% by ${fmt.format(Date(plan.readyBy))}, half an hour before your " +
+            "So it reaches ${s.stopAt(now)}% by ${fmt.format(Date(plan.readyBy))}, half an hour before your " +
                 "${fmt.format(Date(plan.alarm))} alarm. Less time full and warm overnight is better for the battery.",
             loud = false, offerChargeNow = true)
         return true
@@ -109,8 +109,8 @@ object SmartCharge {
             Alerts.smart(ctx, "Charging started",
                 when (reason) {
                     "low" -> "The battery got low while waiting, so charging started early."
-                    "now" -> "Charging now, as you asked. It'll stop at ${s.limit}%."
-                    else -> "It'll reach ${s.limit}% in time for your ${fmt.format(Date(alarm))} alarm."
+                    "now" -> "Charging now, as you asked. It'll stop at ${s.stopAt(now)}%."
+                    else -> "It'll reach ${s.stopAt(now)}% in time for your ${fmt.format(Date(alarm))} alarm."
                 }, loud = false, offerChargeNow = false)
         } else {
             val attempts = p.getInt("smartAttempts", 0) + 1
@@ -129,6 +129,12 @@ object SmartCharge {
     /** Low-battery safety net while waiting. */
     fun checkFailsafe(ctx: Context, level: Int, now: Long) {
         if (isWaiting(ctx) && level <= FAILSAFE_LEVEL) start(ctx, now, "low")
+    }
+
+    /** Forget the planned start, e.g. because the target has changed. */
+    fun cancel(ctx: Context) {
+        prefs(ctx).edit().putBoolean("smartWaiting", false).apply()
+        cancelSchedule(ctx)
     }
 
     private fun pending(ctx: Context) = PendingIntent.getBroadcast(ctx, 20,

@@ -68,5 +68,9 @@
         <receiver
             android:name=".SmartChargeReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".TopUpReceiver"
+            android:exported="false" />
     </application>
 </manifest>

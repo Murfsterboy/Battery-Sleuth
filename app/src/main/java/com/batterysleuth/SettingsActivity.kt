@@ -17,6 +17,7 @@ class SettingsActivity : Activity() {
     private lateinit var limitBox: LinearLayout
     private lateinit var resumeBox: LinearLayout
     private lateinit var smartBox: LinearLayout
+    private lateinit var topUpBox: LinearLayout
     private lateinit var haResult: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -122,6 +123,19 @@ class SettingsActivity : Activity() {
             val text = SmartCharge.describe(this, System.currentTimeMillis())
             main.post { smartInfo.text = text }
         }
+
+        limitBox.addView(switchRow("Top up overnight",
+            "If the battery drops after it finished charging, switches the plug back on so you wake up " +
+                "to a charged phone, even with no alarm set. Works until 10 am. If the phone isn't on the " +
+                "charger, the plug goes off again. Needs Home Assistant.",
+            s.topUpOn) {
+            s.topUpOn = it
+            topUpBox.visibility = if (it) View.VISIBLE else View.GONE
+        }, lp(top = 16))
+        topUpBox = vbox().apply { visibility = if (s.topUpOn) View.VISIBLE else View.GONE }
+        limitBox.addView(topUpBox)
+        topUpBox.addView(label("Top up after it drops by", 15f), lp(top = 4))
+        topUpBox.addView(chips(listOf(5, 10, 15).map { it to "$it%" }, s.topUpDrop) { s.topUpDrop = it }, lp(top = 8))
 
         limitBox.addView(note("Tip: many Samsung phones can also stop at 80% by themselves: Settings › " +
             "Battery › Battery protection. If yours has it, you may not need the smart plug at all."), lp(top = 16))

@@ -41,6 +41,8 @@ class MainActivity : Activity() {
     private lateinit var levelText: TextView
     private lateinit var nowText: TextView
     private lateinit var limitText: TextView
+    private lateinit var travelButton: TextView
+    private lateinit var travelNote: TextView
     private lateinit var setupBox: LinearLayout
     private lateinit var fixBox: LinearLayout
     private lateinit var chart: ChartView
@@ -124,6 +126,10 @@ class MainActivity : Activity() {
         col.addView(nowText)
         limitText = label("", 14f, Palette.GOOD)
         col.addView(limitText, lp(top = 4))
+        travelButton = button("") { toggleTravel() }
+        col.addView(travelButton, lp(top = 12))
+        travelNote = note("").apply { visibility = View.GONE }
+        col.addView(travelNote, lp(top = 6))
 
         setupBox = vbox()
         col.addView(setupBox, lp(top = 16))
@@ -216,8 +222,35 @@ class MainActivity : Activity() {
             val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
             "Charging will start at ${fmt.format(java.util.Date(SmartCharge.startAt(this)))} " +
                 "for your ${fmt.format(java.util.Date(SmartCharge.alarmAt(this)))} alarm"
-        } else "Charge limit ${s.limit}%" +
+        } else "Charge limit ${s.stopAt()}%" +
             if (s.haConfigured) " · switches off your smart plug" else " · reminds you to unplug"
+        val travelling = s.travelling()
+        travelButton.visibility = if (s.limitOn) View.VISIBLE else View.GONE
+        if (!s.limitOn) travelNote.visibility = View.GONE
+        travelButton.text = if (travelling) "Travel charge on, to ${s.stopAt()}%. Tap to cancel" else "Travelling tomorrow"
+        travelButton.setTextColor(if (travelling) Palette.GOOD else android.graphics.Color.WHITE)
+        travelButton.background = rounded(if (travelling) Palette.GOOD_BG else Palette.CARD, 12)
+    }
+
+    private fun toggleTravel() {
+        val on = !Settings(this).travelling()
+        travelButton.isEnabled = false
+        exec.execute {
+            val msg = if (on) Travel.start(this, System.currentTimeMillis()) +
+                " Goes back to your usual limit at noon on the day."
+            else {
+                Travel.stop(this)
+                "Back to your usual limit."
+            }
+            main.post {
+                if (!isDestroyed) {
+                    travelButton.isEnabled = true
+                    travelNote.text = msg
+                    travelNote.visibility = View.VISIBLE
+                    refreshSetup()
+                }
+            }
+        }
     }
 
     // ---- data ----

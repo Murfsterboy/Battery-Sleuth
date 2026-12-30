@@ -158,7 +158,7 @@ class MonitorService : Service() {
         val text = StringBuilder("$level%")
         if (plugged) {
             text.append(" · charging")
-            if (s.limitOn && level < s.limit) text.append(" · stops at ${s.limit}%")
+            if (s.limitOn && level < s.stopAt(now)) text.append(" · stops at ${s.stopAt(now)}%")
         } else {
             if (perPercentMs > 0) text.append(" · last 1% took ").append(formatDuration(perPercentMs))
             val top = db.drain(now - DAY).filter { !it.key.startsWith("#") }.maxByOrNull { it.pct }

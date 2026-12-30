@@ -39,9 +39,29 @@ class Settings(ctx: Context) {
     /** Plugging in at or after this hour (until 4 am) counts as overnight. */
     var smartFromHour: Int get() = i("smartFromHour", 21); set(v) = put("smartFromHour", v)
 
+    /** Overnight, charge again when the battery falls [topUpDrop]% below the limit. */
+    var topUpOn: Boolean get() = b("topUpOn", true); set(v) = put("topUpOn", v)
+    var topUpDrop: Int get() = i("topUpDrop", 10); set(v) = put("topUpDrop", v)
+
+    /** "Travelling tomorrow" is on until this time (0 = off), so it always ends by itself. */
+    var travelUntil: Long
+        get() = p.getLong("travelUntil", 0L)
+        set(v) = p.edit().putLong("travelUntil", v).apply()
+
+    fun travelling(now: Long = System.currentTimeMillis()) = now < travelUntil
+
+    /** The level to stop charging at right now: the usual limit, or higher before travelling. */
+    fun stopAt(now: Long = System.currentTimeMillis()): Int =
+        if (travelling(now)) maxOf(limit, TRAVEL_LIMIT) else limit
+
     /** The battery's original capacity in mAh, if the user entered it (0 = detect automatically). */
     var designMah: Int get() = i("designMah", 0); set(v) = put("designMah", v)
 
     val haConfigured: Boolean
         get() = haUrl.isNotBlank() && haToken.isNotBlank() && haEntity.isNotBlank()
+
+    companion object {
+        /** Just under 90%, so the plug still switches off on phones set to stop at 90% themselves. */
+        const val TRAVEL_LIMIT = 89
+    }
 }

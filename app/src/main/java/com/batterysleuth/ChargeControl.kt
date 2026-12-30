@@ -21,6 +21,7 @@ object ChargeControl {
         val p = prefs(ctx)
         val active = p.getBoolean("active", false)
         if (plugged) {
+            val toppingUp = TopUp.confirmPower(ctx)
             if (!active) {
                 val counter = chargeCounter(ctx)
                 p.edit().putBoolean("active", true)
@@ -31,10 +32,13 @@ object ChargeControl {
                 // Overnight with an alarm set? Then wait and charge just in time.
                 if (!p.getBoolean("full", false) && !SmartCharge.isWaiting(ctx) &&
                     now >= p.getLong("skipPlanUntil", 0L) && SmartCharge.maybeDefer(ctx, level, now)) return
+                if (toppingUp) Alerts.charge(ctx, "Topping up from $level%",
+                    "Your battery had dropped since it finished charging. It'll stop again at ${s.stopAt(now)}%.",
+                    loud = false, offerFull = false)
             } else if (level != p.getInt("lastLevel", -1)) {
                 p.edit().putInt("lastLevel", level).putLong("lastCounter", chargeCounter(ctx)).apply()
             }
-            if (s.limitOn && level >= s.limit && !p.getBoolean("done", false) && !p.getBoolean("full", false)) {
+            if (s.limitOn && level >= s.stopAt(now) && !p.getBoolean("done", false) && !p.getBoolean("full", false)) {
                 reachLimit(ctx, s, p, level, now)
             }
         } else {
@@ -44,6 +48,7 @@ object ChargeControl {
                 SmartCharge.checkFailsafe(ctx, level, now)
                 return
             }
+            if (TopUp.check(ctx, level, now)) return
             if (s.limitOn && s.resumeOn && s.haConfigured && level <= s.resumeLevel) resume(ctx, s, p, level, now)
         }
     }
@@ -69,11 +74,11 @@ object ChargeControl {
             p.edit().putBoolean("weTurnedOff", false).putLong("skipPlanUntil", now + 30 * MINUTE).apply()
             if (ourOff) {
                 Alerts.charge(ctx, "Charger switched back on at $level%",
-                    "Home Assistant switched the charger on. It'll switch off again at ${s.limit}%.",
+                    "Home Assistant switched the charger on. It'll switch off again at ${s.stopAt(now)}%.",
                     loud = false, offerFull = false)
             } else {
                 Alerts.charge(ctx, "Battery at $level%: charger switched on",
-                    "Put your phone on the charger. It'll switch off again at ${s.limit}%.",
+                    "Put your phone on the charger. It'll switch off again at ${s.stopAt(now)}%.",
                     loud = false, offerFull = false)
             }
         }
@@ -90,7 +95,7 @@ object ChargeControl {
         if (!s.haConfigured) {
             p.edit().putBoolean("done", true).apply()
             Alerts.charge(ctx, "Charged to $level%: unplug now",
-                "Stopping at ${s.limit}% helps your battery last longer.", loud = true, offerFull = true)
+                "Stopping at ${s.stopAt(now)}% helps your battery last longer.", loud = true, offerFull = true)
             return
         }
         if (now - p.getLong("lastTry", 0L) < MINUTE) return
