@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.BatteryManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -112,4 +113,17 @@ fun designCapacityMah(ctx: Context): Int? = try {
     if (v in 1000.0..15000.0) v.roundToInt() else null
 } catch (_: Throwable) {
     null
+}
+
+/** Keeps the phone awake for a short job, up to a minute. Pair with [letSleep]. */
+fun keepAwake(ctx: Context): PowerManager.WakeLock? = try {
+    ctx.getSystemService(PowerManager::class.java)
+        ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BatterySleuth:charge")
+        ?.apply { acquire(MINUTE) }
+} catch (_: Exception) {
+    null
+}
+
+fun letSleep(lock: PowerManager.WakeLock?) {
+    try { if (lock?.isHeld == true) lock.release() } catch (_: Exception) {}
 }

@@ -23,8 +23,10 @@ that 1% out by time.
   (REST API, `homeassistant.turn_off` on any switch/light/input_boolean entity), or reminds you
   to unplug. Optionally switches it back on at a low level; "Charge to 100% this time" skips it once.
 - **Top up overnight**: between 9 pm (or your chosen overnight hour) and 10 am, charges again once
-  the battery has dropped 5, 10 or 15% below the limit. If no power arrives, the phone isn't on the
-  charger, so the plug goes off again and it retries after 30 minutes.
+  the battery has dropped 5, 10 or 15% below the limit. Wakes the phone
+  about every 15 minutes to check, as Android otherwise cuts off the network in deep sleep. If no
+  power arrives, the phone isn't on the charger, so the plug goes off again and it retries later.
+- **Charging log** (in Settings): what was done with the plug and why.
 - **Travelling tomorrow**: a button on the main screen that charges to 89% until noon on the day.
 
 ## Making changes

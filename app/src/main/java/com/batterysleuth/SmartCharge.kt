@@ -85,6 +85,7 @@ object SmartCharge {
             .apply()
         schedule(ctx, plan.start)
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        ChargeLog.add(ctx, now, "$level%: waiting until ${fmt.format(Date(plan.start))} to charge for your alarm")
         Alerts.smart(ctx, "Charging will start at ${fmt.format(Date(plan.start))}",
             "So it reaches ${s.stopAt(now)}% by ${fmt.format(Date(plan.readyBy))}, half an hour before your " +
                 "${fmt.format(Date(plan.alarm))} alarm. Less time full and warm overnight is better for the battery.",
@@ -104,6 +105,8 @@ object SmartCharge {
                 .putBoolean("weTurnedOff", false)
                 .apply()
             cancelSchedule(ctx)
+            ChargeLog.add(ctx, now, "Plug switched on (" + when (reason) {
+                "low" -> "battery got low"; "now" -> "you tapped Charge now"; else -> "timed to your alarm" } + ")")
             val alarm = p.getLong("smartAlarm", 0L)
             val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
             Alerts.smart(ctx, "Charging started",
@@ -114,6 +117,7 @@ object SmartCharge {
                 }, loud = false, offerChargeNow = false)
         } else {
             val attempts = p.getInt("smartAttempts", 0) + 1
+            ChargeLog.add(ctx, now, "Couldn't switch the plug on: $err")
             p.edit().putInt("smartAttempts", attempts).apply()
             if (attempts < MAX_ATTEMPTS) {
                 schedule(ctx, now + RETRY)

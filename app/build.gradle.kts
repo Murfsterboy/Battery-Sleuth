@@ -11,8 +11,8 @@ android {
         applicationId = "com.batterysleuth"
         minSdk = 28
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.6"
+        versionCode = 9
+        versionName = "2.7"
     }
 
     // A fixed key so later builds install over this one (personal, sideloaded app).

@@ -15,8 +15,8 @@ object ChargeControl {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("charge", Context.MODE_PRIVATE)
 
-    /** Called on the monitor's worker thread for every battery update. */
-    fun onBattery(ctx: Context, level: Int, plugged: Boolean, now: Long) {
+    /** Called for every battery update, and by the overnight wake-ups (hence synchronized). */
+    @Synchronized fun onBattery(ctx: Context, level: Int, plugged: Boolean, now: Long) {
         val s = Settings(ctx)
         val p = prefs(ctx)
         val active = p.getBoolean("active", false)
@@ -32,6 +32,7 @@ object ChargeControl {
                 // Overnight with an alarm set? Then wait and charge just in time.
                 if (!p.getBoolean("full", false) && !SmartCharge.isWaiting(ctx) &&
                     now >= p.getLong("skipPlanUntil", 0L) && SmartCharge.maybeDefer(ctx, level, now)) return
+                if (toppingUp) ChargeLog.add(ctx, now, "$level%: topping up")
                 if (toppingUp) Alerts.charge(ctx, "Topping up from $level%",
                     "Your battery had dropped since it finished charging. It'll stop again at ${s.stopAt(now)}%.",
                     loud = false, offerFull = false)
@@ -43,6 +44,7 @@ object ChargeControl {
             }
         } else {
             if (active) endSession(ctx, p, now)
+            TopUp.schedule(ctx, now, ifMissing = true)
             if (SmartCharge.isWaiting(ctx)) {
                 // Waiting to charge just in time for the alarm: only step in if the battery gets low.
                 SmartCharge.checkFailsafe(ctx, level, now)
@@ -72,6 +74,7 @@ object ChargeControl {
         }
         if (HomeAssistant.turn(s, true) == null) {
             p.edit().putBoolean("weTurnedOff", false).putLong("skipPlanUntil", now + 30 * MINUTE).apply()
+            ChargeLog.add(ctx, now, "$level%: battery low, plug switched on")
             if (ourOff) {
                 Alerts.charge(ctx, "Charger switched back on at $level%",
                     "Home Assistant switched the charger on. It'll switch off again at ${s.stopAt(now)}%.",
@@ -84,7 +87,7 @@ object ChargeControl {
         }
     }
 
-    private fun onWifi(ctx: Context): Boolean {
+    fun onWifi(ctx: Context): Boolean {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return false
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
@@ -103,11 +106,13 @@ object ChargeControl {
         val err = HomeAssistant.turn(s, false)
         if (err == null) {
             p.edit().putBoolean("done", true).putBoolean("weTurnedOff", true).putLong("offAt", now).apply()
+            ChargeLog.add(ctx, now, "$level%: limit reached, plug switched off")
             Alerts.charge(ctx, "Charged to $level%: charger switched off",
                 "Home Assistant switched off the smart plug.", loud = false, offerFull = true)
         } else if (!p.getBoolean("warned", false)) {
             // Keep retrying once a minute, but only warn once.
             p.edit().putBoolean("warned", true).apply()
+            ChargeLog.add(ctx, now, "$level%: limit reached, but Home Assistant not reached ($err)")
             Alerts.charge(ctx, "Charged to $level%: unplug now",
                 "Couldn't reach Home Assistant ($err). Still trying.", loud = true, offerFull = true)
         }

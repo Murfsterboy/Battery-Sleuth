@@ -52,7 +52,8 @@ class MonitorService : Service() {
                     val temp = i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
                     plugged = plug
                     val now = System.currentTimeMillis()
-                    exec.execute { process(level, plug, temp, now) }
+                    val awake = keepAwake(this@MonitorService)
+                    exec.execute { try { process(level, plug, temp, now) } finally { letSleep(awake) } }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenOn = true

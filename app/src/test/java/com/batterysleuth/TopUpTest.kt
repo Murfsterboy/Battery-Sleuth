@@ -28,6 +28,7 @@ class TopUpTest {
 
     @Before fun setUp() {
         Db.resetForTests()
+        TopUp.tryPause = 0
         server = FakeHomeAssistant()
         server.plugState = "on"
         Settings(ctx).apply {
@@ -67,7 +68,7 @@ class TopUpTest {
         assertEquals(1, ons())
         battery(70, true, at(1, 5, 1))
         assertTrue(notifications().any { it.title() == "Topping up from 70%" })
-        TopUp.confirm(ctx, true)
+        TopUp.confirm(ctx, true, at(1, 5, 2))
         assertEquals("stays on", 1, offs())
         battery(80, true, at(1, 5, 15))
         assertEquals(2, offs())
@@ -83,13 +84,23 @@ class TopUpTest {
         assertEquals(1, ons())
         battery(69, false, at(1, 2, 1))
         assertEquals(1, ons())
-        TopUp.confirm(ctx, false)
+        TopUp.confirm(ctx, false, at(1, 2, 2))
         assertEquals(2, offs())
         assertEquals("off", server.plugState)
         battery(68, false, at(1, 2, 10))
         assertEquals("waits half an hour", 1, ons())
         battery(67, false, at(1, 2, 31))
         assertEquals(2, ons())
+    }
+
+    @Test fun looksAgainAfterNinetySeconds() {
+        chargedByEleven()
+        battery(70, false, at(1, 2))
+        battery(70, false, at(1, 2, 1))
+        assertEquals("still waiting for power", 1, offs())
+        battery(70, false, at(1, 2) + 90_000)
+        assertEquals(2, offs())
+        assertTrue(ChargeLog.text(ctx).contains("No power reached the phone"))
     }
 
     @Test fun recoversIfTheCheckNeverRan() {
@@ -133,6 +144,35 @@ class TopUpTest {
         assertEquals(2, offs())
         SmartCharge.start(ctx, SmartCharge.startAt(ctx), "time")
         assertEquals("on", server.plugState)
+    }
+
+    /** The night of 30 December: Home Assistant couldn't be reached while the phone slept. */
+    @Test fun keepsTryingWhenHomeAssistantCannotBeReached() {
+        chargedByEleven()
+        val good = Settings(ctx).haUrl
+        Settings(ctx).haUrl = "http://127.0.0.1:1"
+        battery(70, false, at(1, 2))
+        assertEquals(0, ons())
+        assertTrue(notifications().any { it.title() == "Couldn't top up at 70%" })
+        assertTrue(ChargeLog.text(ctx), ChargeLog.text(ctx).contains("Home Assistant not reached"))
+        Settings(ctx).haUrl = good
+        battery(70, false, at(1, 2, 15))   // the next wake-up, at the same level
+        assertEquals(1, ons())
+    }
+
+    @Test fun wakesItselfThroughTheNight() {
+        assertEquals(at(1, 2, 15), TopUp.nextCheck(ctx, at(1, 2)))
+        assertEquals("daytime: when the night starts", at(1, 21), TopUp.nextCheck(ctx, at(1, 14)))
+        Settings(ctx).topUpOn = false
+        assertEquals(null, TopUp.nextCheck(ctx, at(1, 2)))
+    }
+
+    @Test fun logSkipsRepeats() {
+        ChargeLog.add(ctx, at(0, 22), "first")
+        ChargeLog.add(ctx, at(0, 23), "same")
+        ChargeLog.add(ctx, at(1, 0), "same")
+        assertEquals(2, ChargeLog.text(ctx).lines().size)
+        assertTrue(ChargeLog.text(ctx).lines()[0].endsWith("23:00  same"))
     }
 
     @Test fun travelEndsAtNoonOnTheDay() {

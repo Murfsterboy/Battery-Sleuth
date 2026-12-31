@@ -137,6 +137,10 @@ class SettingsActivity : Activity() {
         topUpBox.addView(label("Top up after it drops by", 15f), lp(top = 4))
         topUpBox.addView(chips(listOf(5, 10, 15).map { it to "$it%" }, s.topUpDrop) { s.topUpDrop = it }, lp(top = 8))
 
+        limitBox.addView(label("Charging log", 17f, bold = true).apply { isAccessibilityHeading = true }, lp(top = 24))
+        limitBox.addView(note("What Battery Sleuth did with the plug and why, newest first."), lp(top = 4))
+        limitBox.addView(note(ChargeLog.text(this).ifEmpty { "Nothing yet." }).apply { setTextIsSelectable(true) }, lp(top = 8))
+
         limitBox.addView(note("Tip: many Samsung phones can also stop at 80% by themselves: Settings › " +
             "Battery › Battery protection. If yours has it, you may not need the smart plug at all."), lp(top = 16))
 
