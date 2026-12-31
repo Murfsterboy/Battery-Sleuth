@@ -104,8 +104,26 @@ class ChargeControlTest {
         assertEquals("on", plugState)
     }
 
+    /** Put on the charger at night with the plug already off, which the phone can't notice. */
+    @Test fun topsUpAtNightWhenThePlugWasAlreadyOff() {
+        configure()
+        setWifi(true)
+        now = java.util.Calendar.getInstance().apply {
+            timeInMillis = now
+            set(java.util.Calendar.HOUR_OF_DAY, 23)
+        }.timeInMillis
+        plugState = "off"
+        battery(75, false)
+        assertTrue(calls.toString(), calls.isEmpty())
+        battery(60, false)
+        assertEquals("on", plugState)
+        battery(60, true, 1)
+        assertTrue(notifications().any { it.title() == "Topping up from 60%" })
+    }
+
     @Test fun switchesOnWhenHomeAndLow() {
-        configure().apply { resumeOn = true; resumeLevel = 30; resumeAtHome = true }
+        // Top-up off: this is about the low-battery rule on its own.
+        configure().apply { resumeOn = true; resumeLevel = 30; resumeAtHome = true; topUpOn = false }
         setWifi(true)
         plugState = "off"
         battery(35, false)
